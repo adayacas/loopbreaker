@@ -10,6 +10,9 @@ import { parseFrontmatter } from "../src/frontmatter.js";
 import { bashWrites, writtenPaths } from "../src/scope-validator.js";
 import { signature } from "../src/loop-detector.js";
 import { loadConfig, phaseCard } from "../src/config-loader.js";
+
+// Los tests históricos asertan textos en español; el idioma por defecto del producto es "en" (ver tests de i18n).
+process.env.LOOPBREAKER_LOCALE = "es";
 import { LoopbreakerPlugin } from "../src/index.js";
 import { buildConfig, parseGlobs, parsePositive, runWizard } from "../src/wizard.js";
 
@@ -57,6 +60,15 @@ exitCriteria:
   assert.throws(() => parseFrontmatter("---\nesto no es yaml\n---\n"));
 });
 
+test("frontmatter: claves de primer nivel menos indentadas que la primera se rechazan", () => {
+  // La primera clave sobre-indentada ancla el mapa: las siguientes, a nivel real,
+  // antes se descartaban en silencio y el scope de la fase dejaba de aplicarse.
+  assert.throws(
+    () => parseFrontmatter("---\n  id: p1\nscope:\n  denyGlobs: [x]\n---\n"),
+    /indentación/,
+  );
+});
+
 // ---------- bucles ----------
 test("bucle A-A-A se bloquea en la 3ª repetición idéntica", () => {
   const g = new Guard(project());
@@ -92,6 +104,33 @@ test("ciclo A-B-A-B-A-B se bloquea", () => {
     blocked = g.before(S, "bash", A) ?? g.before(S, "read", B);
   }
   assert.match(blocked ?? "", /ciclo|BLOQUEADO/);
+});
+
+test("ciclo A-B con salidas distintas = progreso, no se bloquea", () => {
+  const g = new Guard(project());
+  const A = { command: "npm run build" };
+  const B = { filePath: "log.txt" };
+  for (let i = 0; i < 3; i++) {
+    assert.equal(g.before(S, "bash", A), undefined, `A${i}`);
+    g.after(S, "bash", A, `build ${i}: listo`);
+    assert.equal(g.before(S, "read", B), undefined, `B${i}`);
+    g.after(S, "read", B, `log ${i}: sin cambios`);
+  }
+  assert.equal(g.before(S, "read", B), undefined, "6ª llamada del ciclo con salidas cambiantes");
+});
+
+test("ciclo A-B con salidas idénticas sí se bloquea", () => {
+  const g = new Guard(project());
+  const A = { command: "npm run build" };
+  const B = { filePath: "log.txt" };
+  let blocked: string | undefined;
+  for (let i = 0; i < 3 && !blocked; i++) {
+    blocked = g.before(S, "bash", A);
+    if (!blocked) g.after(S, "bash", A, "igual");
+    if (!blocked) blocked = g.before(S, "read", B);
+    if (!blocked) g.after(S, "read", B, "igual");
+  }
+  assert.match(blocked ?? "", /ciclo/);
 });
 
 test("falso positivo: npm test tras una edición NO es bucle (reset por escritura)", () => {
@@ -484,7 +523,17 @@ test("estancamiento: aplica también a read/grep con salida idéntica", () => {
 });
 
 // ---------- instalador ----------
-import { ensureGitignore, install, uninstall, init, configFile, PINNED_PLUGIN } from "../src/installer.js";
+import { ensureGitignore, install, isInstalled, uninstall, init, configFile, PINNED_PLUGIN } from "../src/installer.js";
+
+test("isInstalled: detecta el plugin en el config del directorio", () => {
+  const dir = project({ "opencode.json": JSON.stringify({ plugin: ["otro-plugin"] }) });
+  assert.ok(!isInstalled(dir));
+  install(dir);
+  assert.ok(isInstalled(dir));
+  uninstall(dir);
+  assert.ok(!isInstalled(dir));
+  assert.ok(!isInstalled(project())); // sin config: no instalado
+});
 
 test("install: crea config si no existe, pinea, es idempotente y uninstall revierte", () => {
   const dir = path.join(project(), "cfg");
@@ -579,4 +628,86 @@ test("el plugin expone loopbreaker_status sin @opencode-ai/plugin", async () => 
   const tool = (plugin as any).tool?.loopbreaker_status;
   assert.equal(typeof tool.execute, "function");
   assert.match(String(await tool.execute({}, { sessionID: S })), /modo:/);
+});
+
+// ---------- 0.3.1: fiabilidad del estado ----------
+const stateFile = (root: string) => path.join(root, ".opencode/loopbreaker-state.json");
+const logLines = (root: string) =>
+  fs.existsSync(path.join(root, ".opencode/loopbreaker.log.jsonl"))
+    ? fs.readFileSync(path.join(root, ".opencode/loopbreaker.log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+    : [];
+
+test("estado: la escritura es atómica (sin temporales ni JSON a medias) y 0600", () => {
+  const root = project();
+  const g = new Guard(root);
+  for (let i = 0; i < 20; i++) g.before(S, "read", { filePath: `f${i}.ts` });
+  const files = fs.readdirSync(path.join(root, ".opencode"));
+  assert.ok(!files.some((f) => f.endsWith(".tmp")), `temporales sobrantes: ${files}`);
+  assert.ok(JSON.parse(fs.readFileSync(stateFile(root), "utf8")).sessions[S]);
+  if (process.platform !== "win32") assert.equal(fs.statSync(stateFile(root)).mode & 0o777, 0o600);
+});
+
+test("estado: dos procesos con sesiones distintas no se pisan", () => {
+  const root = project();
+  const g1 = new Guard(root); // ambos cargan "vacío"
+  const g2 = new Guard(root);
+  g1.before("A", "bash", { command: "ls a" });
+  g2.before("B", "bash", { command: "ls b" }); // antes: esta escritura borraba la sesión A
+  g1.before("A", "bash", { command: "ls a2" });
+  const sessions = Object.keys(JSON.parse(fs.readFileSync(stateFile(root), "utf8")).sessions).sort();
+  assert.deepEqual(sessions, ["A", "B"]);
+});
+
+test("estado: reset de una sesión la borra del disco sin tocar las demás; reset total limpia todo", () => {
+  const root = project();
+  const g1 = new Guard(root);
+  const g2 = new Guard(root);
+  g1.before("A", "bash", { command: "ls a" });
+  g2.before("B", "bash", { command: "ls b" });
+  g1.reset("A");
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(stateFile(root), "utf8")).sessions), ["B"]);
+  g1.reset();
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(stateFile(root), "utf8")).sessions), []);
+});
+
+test("errores: si no se puede guardar, la sesión sigue, el fallo queda en status y en el log (una sola vez)", () => {
+  const root = project();
+  fs.mkdirSync(stateFile(root), { recursive: true }); // un directorio donde debería ir el archivo
+  const g = new Guard(root);
+  for (let i = 0; i < 5; i++) assert.equal(g.before(S, "read", { filePath: `f${i}.ts` }), undefined); // no lanza
+  assert.match(g.status(), /último error interno/);
+  const errs = logLines(root).filter((e) => e.event === "internal-error");
+  assert.ok(errs.some((e) => e.where === "err.save"), "el fallo de guardado debe quedar en el log");
+  assert.ok(errs.length <= 3, `no debe repetirse en cada llamada (hay ${errs.length})`);
+  assert.equal(new Set(errs.map((e) => e.where)).size, errs.length, "una sola vez por tipo de fallo");
+  assert.ok(!fs.readdirSync(path.join(root, ".opencode")).some((f) => f.endsWith(".tmp")), "no deja temporales");
+});
+
+test("errores: un estado corrupto se reporta, se empieza limpio y el log no copia su contenido", () => {
+  const root = project({ ".opencode/loopbreaker-state.json": '{ "sessions": TOKEN-SECRETO-123 roto' });
+  const g = new Guard(root);
+  const a = { command: "ls" };
+  g.before(S, "bash", a);
+  g.before(S, "bash", a);
+  assert.match(g.before(S, "bash", a)!, /BLOQUEADO/); // el guardián funciona
+  assert.match(g.status(), /JSON inválido/);
+  const raw = fs.readFileSync(path.join(root, ".opencode/loopbreaker.log.jsonl"), "utf8");
+  assert.match(raw, /internal-error/);
+  assert.doesNotMatch(raw, /TOKEN-SECRETO-123/);
+});
+
+test("errores: un estado ausente NO es un error", () => {
+  const g = new Guard(project());
+  g.before(S, "read", { filePath: "a.ts" });
+  assert.doesNotMatch(g.status(), /error interno/);
+  assert.equal(g.errorCount, 0);
+});
+
+test("lib: expone la API programática vía el subpath ./lib", async () => {
+  const subpath = "@adayacas/loopbreaker/lib";
+  const lib: any = await import(subpath);
+  assert.equal(typeof lib.Guard, "function");
+  assert.equal(typeof lib.loadConfig, "function");
+  assert.equal(typeof lib.phaseCard, "function");
+  assert.equal(typeof lib.parseFrontmatter, "function");
 });

@@ -30,7 +30,7 @@ export const LoopbreakerPlugin = async (ctx: PluginCtx = {}) => {
     "tool.execute.before": async (input: { tool: string; sessionID: string; callID: string }, output: { args?: Args }) => {
       const args = output?.args ?? {};
       pending.set(input.callID, args);
-      const msg = guard.before(input.sessionID, input.tool, args);
+      const msg = guard.before(input.sessionID, input.tool, args, input.callID);
       if (msg) {
         pending.delete(input.callID);
         throw new Error(msg);
@@ -41,7 +41,7 @@ export const LoopbreakerPlugin = async (ctx: PluginCtx = {}) => {
       const args = pending.get(input.callID);
       pending.delete(input.callID);
       if (!args) return;
-      guard.after(input.sessionID, input.tool, args, output?.output, Boolean(output?.metadata?.error));
+      guard.after(input.sessionID, input.tool, args, output?.output, Boolean(output?.metadata?.error), input.callID);
     },
 
     // Inyecta la tarjeta de fase en cada prompt y durante la compactación (no después).
