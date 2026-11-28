@@ -177,7 +177,7 @@ test("targets: parseTargets y detectTargets", () => {
   const e = envFor(home, tmp());
   assert.deepEqual(detectTargets(e), ["codex"]);
   assert.deepEqual((parseTargets("auto", e) as { targets: string[] }).targets, ["codex"]);
-  assert.equal((parseTargets("all", e) as { targets: string[] }).targets.length, 4);
+  assert.equal((parseTargets("all", e) as { targets: string[] }).targets.length, 5);
   assert.ok("error" in parseTargets("vim", e));
 });
 

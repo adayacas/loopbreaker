@@ -143,6 +143,10 @@ const C = {
   "tgt.notObject": { en: '"hooks" in {file} is not an object.', es: '"hooks" en {file} no es un objeto.' },
   "tgt.unknown": { en: 'Unknown target "{name}". Valid: {valid}.', es: 'Destino desconocido "{name}". Válidos: {valid}.' },
   "tgt.none": { en: "No supported tools were detected. Use --target to choose.", es: "No se detectó ninguna herramienta compatible. Usa --target para elegir." },
+  "tgt.piManual": {
+    en: "Pi has no native hook API: use loopbreaker manually via `loopbreaker hook pi before/after` with a JSON payload, or wrap your commands. See README for details.",
+    es: "Pi no tiene API de hooks nativa: usá loopbreaker manualmente con `loopbreaker hook pi before/after` pasando un payload JSON, o envolvé tus comandos. Ver README para detalles.",
+  },
   "tgt.opencodeNote": { en: "OpenCode: {msg}", es: "OpenCode: {msg}" },
 
   // ---- doctor ----
@@ -184,7 +188,7 @@ const C = {
   // ---- CLI ----
   "cli.usage": {
     en: `usage: loopbreaker <command>
-  install [--target opencode|claude|codex|grok|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
+  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
                           set up loopbreaker (interactive wizard; --yes = defaults)
   uninstall [--target ...] [--project]
                           remove it
@@ -193,12 +197,12 @@ const C = {
   status                  show phase, scope and blocks
   set-phase <id|path>     change the active phase
   reset [sessionID]       clear the block history
-  hook <claude|codex|grok> <before|after> [--failed]
+  hook <claude|codex|grok|pi> <before|after> [--failed]
                           (internal) entry point the tool hooks call
 
   Language: LOOPBREAKER_LOCALE=es or --lang es (default: en)`,
     es: `uso: loopbreaker <comando>
-  install [--target opencode|claude|codex|grok|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
+  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
                           instala loopbreaker (wizard interactivo; --yes = valores por defecto)
   uninstall [--target ...] [--project]
                           lo quita
@@ -207,7 +211,7 @@ const C = {
   status                  muestra la fase, el alcance y los bloqueos
   set-phase <id|ruta>     cambia la fase activa
   reset [sessionID]       limpia el historial de bloqueos
-  hook <claude|codex|grok> <before|after> [--failed]
+  hook <claude|codex|grok|pi> <before|after> [--failed]
                           (interno) punto de entrada que llaman los hooks
 
   Idioma: LOOPBREAKER_LOCALE=es o --lang es (por defecto: en)`,
@@ -230,7 +234,7 @@ const C = {
   },
 
   // ---- wizard ----
-  "wiz.targets": { en: "Tools to protect (opencode, claude, codex, grok)", es: "Herramientas a proteger (opencode, claude, codex, grok)" },
+  "wiz.targets": { en: "Tools to protect (opencode, claude, codex, grok, pi)", es: "Herramientas a proteger (opencode, claude, codex, grok, pi)" },
   "wiz.scope": { en: "Install globally or only in this project? (global/project)", es: "¿Instalar global o solo en este proyecto? (global/proyecto)" },
   "wiz.pin": { en: "Pin the exact plugin version?", es: "¿Fijar la versión exacta del plugin?" },
   "wiz.createCfg": { en: "Create .loopbreaker.json with anti-loop settings?", es: "¿Crear .loopbreaker.json con ajustes del anti-bucles?" },

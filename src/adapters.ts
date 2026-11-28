@@ -8,10 +8,10 @@
  *
  * Un solo parser tolerante cubre los tres: acepta ambos estilos de claves.
  */
-export type HookTarget = "claude" | "codex" | "grok";
+export type HookTarget = "claude" | "codex" | "grok" | "pi";
 export type HookPhase = "before" | "after";
 
-export const HOOK_TARGETS: readonly HookTarget[] = ["claude", "codex", "grok"];
+export const HOOK_TARGETS: readonly HookTarget[] = ["claude", "codex", "grok", "pi"];
 
 export interface HookEvent {
   sessionID: string;

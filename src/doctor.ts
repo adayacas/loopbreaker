@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { LOG_FILE, loadConfig } from "./config-loader.js";
 import { GITIGNORE_ENTRY, globalConfigDir, isInstalled } from "./installer.js";
 import { t } from "./messages.js";
-import { LABEL, TARGETS, hasHooks, hookFile, onPath } from "./targets.js";
+import { LABEL, TARGETS, hasHooks, hookFile, isTargetInstalled, onPath } from "./targets.js";
 import type { HookTarget } from "./adapters.js";
 import type { Scope, Target, TargetEnv } from "./targets.js";
 
@@ -35,6 +35,7 @@ export function doctor(root: string, e: TargetEnv): Check[] {
   for (const tg of ["claude", "codex", "grok"] as HookTarget[]) {
     for (const sc of ["user", "project"] as Scope[]) if (hasHooks(hookFile(tg, sc, { ...e, cwd: root }))) mark(tg, sc);
   }
+  if (isTargetInstalled("pi", "user", e)) mark("pi", "user");
   for (const tg of TARGETS) {
     const w = where.get(tg);
     add(w ? "ok" : "warn", w ? t("doc.installed", { label: LABEL[tg], where: w.join(", ") }) : t("doc.notInstalled", { label: LABEL[tg] }));
