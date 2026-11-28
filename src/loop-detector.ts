@@ -1,3 +1,4 @@
+import { t } from "./messages.js";
 import { createHash } from "node:crypto";
 import type { CallEntry, ResolvedConfig, SessionState, Verdict } from "./types.js";
 
@@ -80,7 +81,7 @@ export function check(state: SessionState, cfg: ResolvedConfig, tool: string, si
   if (streak + 1 >= n) {
     return {
       blocked: true,
-      reason: `la llamada "${tool}" se repitió ${streak + 1} veces seguidas con los mismos argumentos y sin cambios en el proyecto ni en su salida`,
+      reason: t("loop.repeat", { tool, n: streak + 1 }, cfg.locale),
     };
   }
 
@@ -96,7 +97,9 @@ export function check(state: SessionState, cfg: ResolvedConfig, tool: string, si
     if (same >= cfg.stagnationRepeats) {
       return {
         blocked: true,
-        reason: `las últimas ${same} llamadas de "${fam}" devolvieron EXACTAMENTE la misma salida («${(last.snippet ?? "").replace(/\s+/g, " ")}») aunque cambiaste los argumentos: el problema no está en el comando, algo se quedó pegado en la herramienta o el entorno`,
+        reason: last.snippet
+          ? t("loop.stagnation", { n: same, family: fam, snippet: last.snippet.replace(/\s+/g, " ") }, cfg.locale)
+          : t("loop.stagnationNoQuote", { n: same, family: fam }, cfg.locale),
       };
     }
   }
@@ -110,22 +113,42 @@ export function check(state: SessionState, cfg: ResolvedConfig, tool: string, si
     const pattern = tail.slice(0, p);
     if (new Set(pattern).size < 2) continue; // un patrón uniforme ya lo cubre la regla 1
     if (tail.every((s, i) => s === pattern[i % p])) {
-      return { blocked: true, reason: `se detectó un ciclo de ${p} llamadas repetido ${n} veces sin progreso` };
+      // Salidas que cambian entre repeticiones del mismo elemento = progreso:
+      // el agente avanza aunque alterne, no es un bucle pegado.
+      let progress = false;
+      const firstHash = new Map<string, string>();
+      for (const e of run.slice(-(need - 1))) {
+        if (!e.resultHash) continue;
+        const first = firstHash.get(e.sig);
+        if (first === undefined) firstHash.set(e.sig, e.resultHash);
+        else if (first !== e.resultHash) {
+          progress = true;
+          break;
+        }
+      }
+      if (!progress) {
+        return { blocked: true, reason: t("loop.cycle", { p, n }, cfg.locale) };
+      }
     }
   }
   return { blocked: false };
 }
 
-export function record(state: SessionState, cfg: ResolvedConfig, tool: string, sig: string, fam: string = tool): void {
-  state.entries.push({ sig, tool, family: fam, epoch: state.epoch });
+export function record(state: SessionState, cfg: ResolvedConfig, tool: string, sig: string, fam: string = tool, callID?: string): void {
+  state.entries.push({ sig, tool, family: fam, epoch: state.epoch, ...(callID ? { callID } : {}) });
   if (state.entries.length > cfg.window) state.entries.splice(0, state.entries.length - cfg.window);
 }
 
 /** Después de ejecutar: guarda el hash del resultado y sube la época si hubo escritura. */
-export function recordResult(state: SessionState, tool: string, sig: string, text: string, failed = false): void {
+export function recordResult(state: SessionState, tool: string, sig: string, text: string, failed = false, callID?: string): void {
+  // Con id de llamada: si ese id ya tiene resultado, es una invocación duplicada (el mismo hook registrado dos veces).
+  if (callID) {
+    const dup = state.entries.find((e) => e.callID === callID);
+    if (dup?.resultHash !== undefined) return;
+  }
   for (let i = state.entries.length - 1; i >= 0; i--) {
     const e = state.entries[i]!;
-    if (e.sig === sig && e.resultHash === undefined) {
+    if (callID ? e.callID === callID : e.sig === sig && e.resultHash === undefined) {
       e.resultHash = hashResult(text);
       e.resultLen = text.length;
       e.snippet = text.slice(0, 120);
@@ -138,9 +161,8 @@ export function recordResult(state: SessionState, tool: string, sig: string, tex
 /** Mensaje de bloqueo accionable; escala a "parada dura" tras varios bloqueos. */
 export function blockMessage(cfg: ResolvedConfig, state: SessionState, reason: string): string {
   const hard = (state.loopBlocks ?? 0) >= cfg.hardStopAfter;
-  const head = hard ? "🛑 [LOOPBREAKER PARADA DURA]" : "🛑 [LOOPBREAKER BLOQUEADO]";
-  const todo = hard
-    ? "Has insistido tras varios bloqueos. DETENTE ahora: explica al usuario qué intentas lograr, qué falla y pídele instrucciones. No sigas llamando herramientas."
-    : "No repitas esta acción ni variantes de ella. Lee el error o la salida anterior, cambia de enfoque (otro comando, otro archivo, otra hipótesis) o pide ayuda al usuario.";
+  const L = cfg.locale;
+  const head = t(hard ? "loop.headHard" : "loop.headBlocked", {}, L);
+  const todo = t(hard ? "loop.todoHard" : "loop.todoBlocked", {}, L);
   return `${head} ${reason}. ${todo}`;
 }

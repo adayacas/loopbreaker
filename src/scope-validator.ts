@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { matchAny } from "./glob.js";
+import { t } from "./messages.js";
 import type { ResolvedConfig, Verdict } from "./types.js";
 
 /** realpath del ancestro existente más profundo (resuelve symlinks aunque el archivo aún no exista). */
@@ -31,12 +32,13 @@ export function toRel(root: string, p: string): string | null {
 /** Valida UNA ruta que se va a escribir. */
 export function checkPath(cfg: ResolvedConfig, p: string): Verdict {
   const rel = toRel(cfg.root, p);
-  if (rel === null) return { blocked: true, reason: `"${p}" está fuera del proyecto` };
-  if (matchAny(rel, cfg.protectedGlobs)) return { blocked: true, reason: `"${rel}" es un archivo protegido del guardián` };
-  if (matchAny(rel, cfg.scope.denyGlobs)) return { blocked: true, reason: `"${rel}" está prohibido en esta fase (denyGlobs)` };
+  const L = cfg.locale;
+  if (rel === null) return { blocked: true, reason: t("scope.outside", { path: p }, L) };
+  if (matchAny(rel, cfg.protectedGlobs)) return { blocked: true, reason: t("scope.protected", { path: rel }, L) };
+  if (matchAny(rel, cfg.scope.denyGlobs)) return { blocked: true, reason: t("scope.denied", { path: rel }, L) };
   const allow = cfg.scope.allowOnlyGlobs;
   if (allow.length && !matchAny(rel, allow)) {
-    return { blocked: true, reason: `"${rel}" no está en el alcance de esta fase (allowOnlyGlobs: ${allow.join(", ")})` };
+    return { blocked: true, reason: t("scope.notAllowed", { path: rel, globs: allow.join(", ") }, L) };
   }
   return { blocked: false };
 }

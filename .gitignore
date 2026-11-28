@@ -3,3 +3,6 @@ dist/
 .opencode/
 .DS_Store
 *.tgz
+
+# Notas internas de trabajo (no forman parte del paquete)
+odd/tasks/

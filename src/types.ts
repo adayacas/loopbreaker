@@ -1,3 +1,5 @@
+import type { Locale } from "./messages.js";
+
 export type Mode = "block" | "warn";
 
 export interface ScopeRules {
@@ -8,6 +10,8 @@ export interface ScopeRules {
 /** Contenido de .loopbreaker.json (todo opcional: sin archivo, solo corre el anti-bucles). */
 export interface LoopbreakerConfig {
   mode?: Mode;
+  /** Idioma de los mensajes: "en" (por defecto) o "es". */
+  locale?: Locale;
   /** Repeticiones consecutivas idénticas (sin progreso) que disparan el bloqueo. */
   maxConsecutiveRepeats?: number;
   /** Umbrales por herramienta, p. ej. { "read": 4, "bash": 3 }. */
@@ -37,6 +41,7 @@ export interface PhaseSpec {
 export interface ResolvedConfig {
   root: string;
   mode: Mode;
+  locale: Locale;
   maxConsecutiveRepeats: number;
   toolThresholds: Record<string, number>;
   cycleMaxPeriod: number;
@@ -58,6 +63,8 @@ export interface CallEntry {
   epoch: number;
   /** Familia del comando: tool, y para bash el primer programa (p. ej. "bash:rtk"). */
   family?: string;
+  /** Id de la llamada según la herramienta: sirve para ignorar invocaciones duplicadas. */
+  callID?: string;
   resultHash?: string;
   resultLen?: number;
   /** Primeros caracteres de la salida, para citarla en el mensaje de bloqueo. */
@@ -71,6 +78,8 @@ export interface SessionState {
   /** Bloqueos por bucle: solo estos escalan a parada dura. */
   loopBlocks?: number;
   entries: CallEntry[];
+  /** Última actividad (ms): permite descartar sesiones antiguas. */
+  updated?: number;
 }
 
 export interface Verdict {

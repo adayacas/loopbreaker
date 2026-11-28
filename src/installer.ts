@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { t } from "./messages.js";
 import type { LoopbreakerConfig } from "./types.js";
 
 export const PLUGIN_NAME = "@adayacas/loopbreaker";
@@ -70,7 +71,7 @@ function stripJsonc(text: string): string {
   return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
-function read(file: string): { data: Record<string, unknown>; hadComments: boolean } | { error: string } {
+export function readJsonFile(file: string): { data: Record<string, unknown>; hadComments: boolean } | { error: string } {
   if (!fs.existsSync(file)) return { data: {}, hadComments: false };
   const raw = fs.readFileSync(file, "utf8");
   try {
@@ -86,8 +87,8 @@ function read(file: string): { data: Record<string, unknown>; hadComments: boole
 
 const isLoopbreaker = (p: unknown): boolean => typeof p === "string" && (p === PLUGIN_NAME || p.startsWith(PLUGIN_NAME + "@"));
 
-function manual(file: string, why: string, line: string): InstallResult {
-  return { ok: false, changed: false, file, message: `${why}\nNo toqué tu archivo. Añade a mano en ${file}:\n  ${line}` };
+export function manual(file: string, why: string, line: string): InstallResult {
+  return { ok: false, changed: false, file, message: t("inst.manual", { why, file, line }) };
 }
 
 /**
@@ -97,17 +98,17 @@ function manual(file: string, why: string, line: string): InstallResult {
 export function install(dir: string, pin = true): InstallResult {
   const spec = pin ? PINNED_PLUGIN : PLUGIN_NAME;
   const file = configFile(dir);
-  const r = read(file);
-  if ("error" in r) return manual(file, `No pude leer ${file} (${r.error}).`, `"plugin": ["${spec}"]`);
+  const r = readJsonFile(file);
+  if ("error" in r) return manual(file, t("inst.cantRead", { file, err: r.error }), `"plugin": ["${spec}"]`);
   if (r.hadComments) {
     // Reescribir perdería los comentarios del usuario: mejor no tocar nada.
-    return manual(file, `${path.basename(file)} tiene comentarios y reescribirlo los borraría.`, `"plugin": [..., "${spec}"]`);
+    return manual(file, t("inst.hasComments", { name: path.basename(file) }), `"plugin": [..., "${spec}"]`);
   }
   const cur = r.data.plugin;
-  if (cur !== undefined && !Array.isArray(cur)) return manual(file, `"plugin" en ${file} no es una lista.`, `"plugin": ["${spec}"]`);
+  if (cur !== undefined && !Array.isArray(cur)) return manual(file, t("inst.notList", { file }), `"plugin": ["${spec}"]`);
   const list: unknown[] = Array.isArray(cur) ? [...cur] : [];
   const idx = list.findIndex(isLoopbreaker);
-  if (idx !== -1 && list[idx] === spec) return { ok: true, changed: false, file, message: `Ya estaba instalado en ${file}.` };
+  if (idx !== -1 && list[idx] === spec) return { ok: true, changed: false, file, message: t("inst.already", { file }) };
 
   if (fs.existsSync(file)) fs.copyFileSync(file, file + ".loopbreaker.bak");
   if (idx === -1) list.push(spec);
@@ -119,32 +120,42 @@ export function install(dir: string, pin = true): InstallResult {
     ok: true,
     changed: true,
     file,
-    message: `Plugin ${idx === -1 ? "añadido" : `actualizado a ${spec}`} en ${file}${fs.existsSync(file + ".loopbreaker.bak") ? ` (copia: ${path.basename(file)}.loopbreaker.bak)` : ""}.`,
+    message: t(idx === -1 ? "inst.added" : "inst.updated", {
+      spec,
+      file,
+      backup: fs.existsSync(file + ".loopbreaker.bak") ? t("inst.backup", { name: `${path.basename(file)}.loopbreaker.bak` }) : "",
+    }),
   };
 }
 
 export function uninstall(dir: string): InstallResult {
   const file = configFile(dir);
-  if (!fs.existsSync(file)) return { ok: true, changed: false, file, message: "No hay configuración que modificar." };
-  const r = read(file);
-  if ("error" in r || r.hadComments) return manual(file, `No puedo editar ${file} automáticamente.`, `quita "${PLUGIN_NAME}" de "plugin"`);
+  if (!fs.existsSync(file)) return { ok: true, changed: false, file, message: t("inst.noConfig") };
+  const r = readJsonFile(file);
+  if ("error" in r || r.hadComments) return manual(file, t("inst.cantEdit", { file }), t("inst.removeLine", { name: PLUGIN_NAME }));
   const cur = r.data.plugin;
-  if (!Array.isArray(cur) || !cur.some(isLoopbreaker)) return { ok: true, changed: false, file, message: "El plugin no estaba registrado." };
+  if (!Array.isArray(cur) || !cur.some(isLoopbreaker)) return { ok: true, changed: false, file, message: t("inst.notRegistered") };
   fs.copyFileSync(file, file + ".loopbreaker.bak");
   const rest = cur.filter((p) => !isLoopbreaker(p));
   const next = { ...r.data };
   if (rest.length) next.plugin = rest;
   else delete next.plugin;
   fs.writeFileSync(file, JSON.stringify(next, null, 2) + "\n");
-  return { ok: true, changed: true, file, message: `Plugin quitado de ${file}.` };
+  return { ok: true, changed: true, file, message: t("inst.removed", { file }) };
+}
+
+/** ¿El opencode.json de este directorio registra loopbreaker? */
+export function isInstalled(dir: string): boolean {
+  const r = readJsonFile(configFile(dir));
+  return !("error" in r) && Array.isArray(r.data.plugin) && r.data.plugin.some(isLoopbreaker);
 }
 
 /** Crea un .loopbreaker.json en el proyecto (no sobrescribe). */
 export function init(projectDir: string, config: LoopbreakerConfig = DEFAULT_INIT): InstallResult {
   const file = path.join(projectDir, ".loopbreaker.json");
-  if (fs.existsSync(file)) return { ok: true, changed: false, file, message: `${file} ya existe.` };
+  if (fs.existsSync(file)) return { ok: true, changed: false, file, message: t("inst.exists", { file }) };
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
-  return { ok: true, changed: true, file, message: `Creado ${file}.` };
+  return { ok: true, changed: true, file, message: t("inst.created", { file }) };
 }
 
 /** Añade `.opencode/` al .gitignore del proyecto de forma idempotente. */
@@ -155,11 +166,11 @@ export function ensureGitignore(projectDir: string): InstallResult {
     const has = current
       .split(/\r?\n/)
       .some((l) => l.trim() === GITIGNORE_ENTRY || l.trim() === GITIGNORE_ENTRY.replace(/\/$/, ""));
-    if (has) return { ok: true, changed: false, file, message: `Ya estaba ${GITIGNORE_ENTRY} en ${file}.` };
+    if (has) return { ok: true, changed: false, file, message: t("inst.giHas", { entry: GITIGNORE_ENTRY, file }) };
     const prefix = current && !current.endsWith("\n") ? current + "\n" : current;
     fs.writeFileSync(file, prefix + GITIGNORE_ENTRY + "\n");
-    return { ok: true, changed: true, file, message: `Añadido ${GITIGNORE_ENTRY} a ${file}.` };
+    return { ok: true, changed: true, file, message: t("inst.giAdded", { entry: GITIGNORE_ENTRY, file }) };
   } catch (e) {
-    return { ok: false, changed: false, file, message: `No pude actualizar ${file} (${(e as Error).message}). Añade ${GITIGNORE_ENTRY} a mano.` };
+    return { ok: false, changed: false, file, message: t("inst.giFail", { file, err: (e as Error).message, entry: GITIGNORE_ENTRY }) };
   }
 }

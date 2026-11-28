@@ -9,13 +9,17 @@
   "bugs": {
     "url": "https://github.com/adayacas/loopbreaker/issues"
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Its an Opencode loopbreaker tool to stop ai models when the context overload,  to save tokens and guard the healt processes",
   "type": "module",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "exports": {
-    ".": "./dist/src/index.js"
+    ".": "./dist/src/index.js",
+    "./lib": {
+      "types": "./dist/src/lib.d.ts",
+      "default": "./dist/src/lib.js"
+    }
   },
   "bin": {
     "loopbreaker": "dist/src/cli.js"
@@ -23,6 +27,7 @@
   "files": [
     "dist/src",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
@@ -41,6 +46,10 @@
   "keywords": [
     "opencode",
     "opencode-plugin",
+    "claude-code",
+    "codex",
+    "grok",
+    "hooks",
     "agent",
     "loop-detection",
     "circuit-breaker",
