@@ -9,7 +9,7 @@
   "bugs": {
     "url": "https://github.com/adayacas/loopbreaker/issues"
   },
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Its an Opencode loopbreaker tool to stop ai models when the context overload,  to save tokens and guard the healt processes",
   "type": "module",
   "main": "dist/src/index.js",
