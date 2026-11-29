@@ -9,9 +9,9 @@ import type { HookTarget } from "./adapters.js";
 export type Target = "opencode" | HookTarget;
 export type Scope = "user" | "project";
 
-export const TARGETS: readonly Target[] = ["opencode", "claude", "codex", "grok"];
-export const LABEL: Record<Target, string> = { opencode: "OpenCode", claude: "Claude Code", codex: "Codex CLI", grok: "Grok Build" };
-const BINARY: Record<Target, string> = { opencode: "opencode", claude: "claude", codex: "codex", grok: "grok" };
+export const TARGETS: readonly Target[] = ["opencode", "claude", "codex", "grok", "pi"];
+export const LABEL: Record<Target, string> = { opencode: "OpenCode", claude: "Claude Code", codex: "Codex CLI", grok: "Grok Build", pi: "Pi" };
+const BINARY: Record<Target, string> = { opencode: "opencode", claude: "claude", codex: "codex", grok: "grok", pi: "pi" };
 
 export interface TargetEnv {
   home: string;
@@ -37,6 +37,8 @@ export function hookFile(target: HookTarget, scope: Scope, e: TargetEnv): string
       return user ? path.join(codexHome(e), "hooks.json") : path.join(e.cwd, ".codex", "hooks.json");
     case "grok":
       return user ? path.join(e.home, ".grok", "hooks", "loopbreaker.json") : path.join(e.cwd, ".grok", "hooks", "loopbreaker.json");
+    case "pi":
+      return user ? path.join(e.home, ".pi", "agent", "extensions", "loopbreaker.ts") : path.join(e.cwd, ".pi", "extensions", "loopbreaker.ts");
   }
 }
 
@@ -63,6 +65,7 @@ export function detectTargets(e: TargetEnv): Target[] {
     claude: path.join(e.home, ".claude"),
     codex: codexHome(e),
     grok: path.join(e.home, ".grok"),
+    pi: path.join(e.home, ".pi"),
   };
   return TARGETS.filter((tg) => fs.existsSync(dirs[tg]) || onPath(BINARY[tg], e.env));
 }
@@ -85,7 +88,7 @@ export function parseTargets(spec: string, e: TargetEnv): { targets: Target[] } 
 type Json = Record<string, unknown>;
 
 const command = (target: HookTarget, phase: "before" | "after", failed = false): string => `loopbreaker hook ${target} ${phase}${failed ? " --failed" : ""}`;
-export const isOurCommand = (c: unknown): boolean => typeof c === "string" && /^loopbreaker hook (claude|codex|grok) /.test(c);
+export const isOurCommand = (c: unknown): boolean => typeof c === "string" && /^loopbreaker hook (claude|codex|grok|pi) /.test(c);
 
 const groupIsOurs = (g: unknown): boolean =>
   !!g && typeof g === "object" && Array.isArray((g as Json).hooks) && ((g as Json).hooks as unknown[]).some((h) => isOurCommand((h as Json)?.command));
@@ -205,6 +208,38 @@ export function uninstallHooks(target: HookTarget, scope: Scope, e: TargetEnv): 
 // ---------------------------------------------------------------- orquestación
 
 export function installTarget(target: Target, scope: Scope, e: TargetEnv, opts: { pin?: boolean; force?: boolean } = {}): InstallResult {
+  if (target === "pi") {
+    const file = hookFile("pi" as HookTarget, scope, e);
+    const ext = `import { execFileSync } from "node:child_process";
+
+export default function (pi: any) {
+  const session = process.env.PI_SESSION_ID || "pi";
+  const cwd = process.cwd();
+  pi.on("tool_call", (event: any) => {
+    try {
+      const payload = JSON.stringify({ session_id: session, tool_name: event.toolName, tool_input: event.input, cwd });
+      execFileSync("loopbreaker", ["hook", "pi", "before"], { input: payload, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (e: any) {
+      const stderr = e && e.stderr ? e.stderr.toString() : "";
+      if (stderr) return { block: true, reason: stderr };
+    }
+    return undefined;
+  });
+  pi.on("tool_result", (event: any) => {
+    try {
+      const content = Array.isArray(event.content) ? event.content.map((c: any) => (typeof c === "string" ? c : (c && c.text) || "")).join("\\n") : "";
+      const payload = JSON.stringify({ session_id: session, tool_name: event.toolName, tool_input: event.input, tool_response: { stdout: content, exit_code: event.isError ? 1 : 0 }, cwd });
+      execFileSync("loopbreaker", ["hook", "pi", "after"], { input: payload, stdio: ["pipe", "pipe", "pipe"] });
+    } catch {
+      /* fail open */
+    }
+  });
+}
+`;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, ext);
+    return { ok: true, changed: true, file, message: `Pi: extension written to ${file}. Restart Pi to load it. loopbreaker must be on PATH.` };
+  }
   if (target === "opencode") {
     const r = install(scope === "project" ? e.cwd : globalConfigDir(e.env), opts.pin !== false);
     return { ...r, message: `${r.message}${r.changed ? `\n${t("cli.restartOpencode")}` : ""}` };
@@ -213,12 +248,18 @@ export function installTarget(target: Target, scope: Scope, e: TargetEnv, opts: 
 }
 
 export function uninstallTarget(target: Target, scope: Scope, e: TargetEnv): InstallResult {
+  if (target === "pi") {
+    const file = hookFile("pi" as HookTarget, scope, e);
+    try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
+    return { ok: true, changed: true, file, message: `Pi: extension removed (${file})` };
+  }
   if (target === "opencode") return uninstall(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return uninstallHooks(target, scope, e);
 }
 
 /** ¿El destino sigue instalado en este scope? Sirve para avisar cuando queda activo en el otro. */
 export function isTargetInstalled(target: Target, scope: Scope, e: TargetEnv): boolean {
+  if (target === "pi") return fs.existsSync(hookFile("pi" as HookTarget, scope, e));
   if (target === "opencode") return isInstalled(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return hasHooks(hookFile(target, scope, e));
 }
