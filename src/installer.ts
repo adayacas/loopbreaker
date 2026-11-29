@@ -20,7 +20,7 @@ function packageVersion(): string {
 
 export const PLUGIN_VERSION = packageVersion();
 export const PINNED_PLUGIN = `${PLUGIN_NAME}@${PLUGIN_VERSION}`;
-export const GITIGNORE_ENTRY = ".opencode/";
+export const GITIGNORE_ENTRY = ".loopbreaker/";
 export const DEFAULT_INIT: LoopbreakerConfig = { mode: "block", maxConsecutiveRepeats: 3, stagnationRepeats: 3 };
 
 export interface InstallResult {

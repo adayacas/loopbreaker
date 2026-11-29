@@ -95,7 +95,7 @@ test("hook: procesos paralelos reales no pierden llamadas", async () => {
   const codes = await Promise.all(Array.from({ length: N }, (_, i) => run(i)));
   assert.ok(codes.every((c) => c === 0 || c === 2));
   assert.ok(codes.includes(2), "alguna repetición debe haberse bloqueado");
-  const state = JSON.parse(fs.readFileSync(path.join(root, ".opencode", "loopbreaker-state.json"), "utf8"));
+  const state = JSON.parse(fs.readFileSync(path.join(root, ".loopbreaker", "loopbreaker-state.json"), "utf8"));
   const sess = state.sessions?.par ?? state.par ?? Object.values(state.sessions ?? state)[0];
   assert.equal(sess.entries.length, N);
 });

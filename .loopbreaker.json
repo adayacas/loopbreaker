@@ -1,0 +1,6 @@
+{
+  "mode": "block",
+  "maxConsecutiveRepeats": 3,
+  "stagnationRepeats": 3,
+  "hardStopAfter": 3
+}
