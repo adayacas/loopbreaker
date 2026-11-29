@@ -38,7 +38,7 @@ export function hookFile(target: HookTarget, scope: Scope, e: TargetEnv): string
     case "grok":
       return user ? path.join(e.home, ".grok", "hooks", "loopbreaker.json") : path.join(e.cwd, ".grok", "hooks", "loopbreaker.json");
     case "pi":
-      return user ? path.join(e.home, ".pi", "agent", "loopbreaker.json") : path.join(e.cwd, ".pi", "loopbreaker.json");
+      return user ? path.join(e.home, ".pi", "agent", "extensions", "loopbreaker.ts") : path.join(e.cwd, ".pi", "extensions", "loopbreaker.ts");
   }
 }
 
@@ -210,7 +210,35 @@ export function uninstallHooks(target: HookTarget, scope: Scope, e: TargetEnv): 
 export function installTarget(target: Target, scope: Scope, e: TargetEnv, opts: { pin?: boolean; force?: boolean } = {}): InstallResult {
   if (target === "pi") {
     const file = hookFile("pi" as HookTarget, scope, e);
-    return { ok: true, changed: false, file, message: `Pi: ${t("tgt.piManual", {})}` };
+    const ext = `import { execFileSync } from "node:child_process";
+
+export default function (pi: any) {
+  const session = process.env.PI_SESSION_ID || "pi";
+  const cwd = process.cwd();
+  pi.on("tool_call", (event: any) => {
+    try {
+      const payload = JSON.stringify({ session_id: session, tool_name: event.toolName, tool_input: event.input, cwd });
+      execFileSync("loopbreaker", ["hook", "pi", "before"], { input: payload, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (e: any) {
+      const stderr = e && e.stderr ? e.stderr.toString() : "";
+      if (stderr) return { block: true, reason: stderr };
+    }
+    return undefined;
+  });
+  pi.on("tool_result", (event: any) => {
+    try {
+      const content = Array.isArray(event.content) ? event.content.map((c: any) => (typeof c === "string" ? c : (c && c.text) || "")).join("\\n") : "";
+      const payload = JSON.stringify({ session_id: session, tool_name: event.toolName, tool_input: event.input, tool_response: { stdout: content, exit_code: event.isError ? 1 : 0 }, cwd });
+      execFileSync("loopbreaker", ["hook", "pi", "after"], { input: payload, stdio: ["pipe", "pipe", "pipe"] });
+    } catch {
+      /* fail open */
+    }
+  });
+}
+`;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, ext);
+    return { ok: true, changed: true, file, message: `Pi: extension written to ${file}. Restart Pi to load it. loopbreaker must be on PATH.` };
   }
   if (target === "opencode") {
     const r = install(scope === "project" ? e.cwd : globalConfigDir(e.env), opts.pin !== false);
@@ -222,7 +250,8 @@ export function installTarget(target: Target, scope: Scope, e: TargetEnv, opts: 
 export function uninstallTarget(target: Target, scope: Scope, e: TargetEnv): InstallResult {
   if (target === "pi") {
     const file = hookFile("pi" as HookTarget, scope, e);
-    return { ok: true, changed: false, file, message: `Pi: ${t("tgt.piManual", {})}` };
+    try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
+    return { ok: true, changed: true, file, message: `Pi: extension removed (${file})` };
   }
   if (target === "opencode") return uninstall(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return uninstallHooks(target, scope, e);
@@ -230,7 +259,7 @@ export function uninstallTarget(target: Target, scope: Scope, e: TargetEnv): Ins
 
 /** ¿El destino sigue instalado en este scope? Sirve para avisar cuando queda activo en el otro. */
 export function isTargetInstalled(target: Target, scope: Scope, e: TargetEnv): boolean {
-  if (target === "pi") return !!process.env.PI_CODING_AGENT || fs.existsSync(path.join(e.home, ".pi"));
+  if (target === "pi") return fs.existsSync(hookFile("pi" as HookTarget, scope, e));
   if (target === "opencode") return isInstalled(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return hasHooks(hookFile(target, scope, e));
 }
