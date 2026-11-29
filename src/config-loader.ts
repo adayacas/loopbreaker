@@ -8,8 +8,8 @@ import type { LoopbreakerConfig, PhaseSpec, ResolvedConfig, ScopeRules } from ".
 
 export const CONFIG_FILE = ".loopbreaker.json";
 export const PHASE_LOCK = ".engram/current_phase.lock";
-export const STATE_FILE = ".opencode/loopbreaker-state.json";
-export const LOG_FILE = ".opencode/loopbreaker.log.jsonl";
+export const STATE_FILE = ".loopbreaker/loopbreaker-state.json";
+export const LOG_FILE = ".loopbreaker/loopbreaker.log.jsonl";
 
 /** Rutas que el agente nunca puede escribir, sea cual sea la fase. */
 export const DEFAULT_PROTECTED = [

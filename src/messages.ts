@@ -173,10 +173,10 @@ const C = {
   },
   "doc.configOk": { en: "Configuration is valid", es: "La configuración es válida" },
   "doc.gitignoreMissing": {
-    en: ".opencode/ is not in .gitignore: the state and log files could be committed",
-    es: ".opencode/ no está en .gitignore: el estado y el log podrían subirse a git",
+    en: ".loopbreaker/ is not in .gitignore: the state and log files could be committed",
+    es: ".loopbreaker/ no está en .gitignore: el estado y el log podrían subirse a git",
   },
-  "doc.gitignoreOk": { en: ".opencode/ is ignored by git", es: ".opencode/ está ignorado por git" },
+  "doc.gitignoreOk": { en: ".loopbreaker/ is ignored by git", es: ".loopbreaker/ está ignorado por git" },
   "doc.internalErrors": {
     en: "{n} internal error(s) in the log; the last one: {msg}",
     es: "{n} error(es) interno(s) en el log; el último: {msg}",
@@ -245,7 +245,7 @@ const C = {
   "wiz.askScope": { en: "Configure scope by globs? (a reminder, not a sandbox)", es: "¿Configurar alcance por globs? (disuasorio, no sandbox)" },
   "wiz.allow": { en: "allowOnlyGlobs, comma separated (empty = no limit)", es: "allowOnlyGlobs separados por coma (vacío = sin límite)" },
   "wiz.deny": { en: "denyGlobs, comma separated (empty = none)", es: "denyGlobs separados por coma (vacío = ninguno)" },
-  "wiz.gitignore": { en: "Add .opencode/ to this project's .gitignore?", es: "¿Añadir .opencode/ al .gitignore de este proyecto?" },
+  "wiz.gitignore": { en: "Add .loopbreaker/ to this project's .gitignore?", es: "¿Añadir .loopbreaker/ al .gitignore de este proyecto?" },
   "wiz.summary": {
     en: "\nSummary: {tools} | {scope} | version {pin} | .loopbreaker.json {cfg} | .gitignore {gi}",
     es: "\nResumen: {tools} | {scope} | versión {pin} | .loopbreaker.json {cfg} | .gitignore {gi}",

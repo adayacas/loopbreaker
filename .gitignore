@@ -1,6 +1,8 @@
 node_modules/
 dist/
+.loopbreaker/
 .opencode/
+.atl/
 .DS_Store
 *.tgz
 

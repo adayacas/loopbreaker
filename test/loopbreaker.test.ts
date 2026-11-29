@@ -207,7 +207,7 @@ test("el estado persistido no guarda snippets de salida", () => {
   const a = { command: "printenv" };
   g.before(S, "bash", a);
   g.after(S, "bash", a, "SECRET_TOKEN=abc123");
-  const file = path.join(root, ".opencode/loopbreaker-state.json");
+  const file = path.join(root, ".loopbreaker/loopbreaker-state.json");
   const raw = fs.readFileSync(file, "utf8");
   assert.doesNotMatch(raw, /SECRET_TOKEN/);
   assert.match(raw, /resultHash/);
@@ -216,7 +216,7 @@ test("el estado persistido no guarda snippets de salida", () => {
 
 test("un estado viejo con snippets se sanea al cargar", () => {
   const root = project();
-  const file = path.join(root, ".opencode/loopbreaker-state.json");
+  const file = path.join(root, ".loopbreaker/loopbreaker-state.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
     file,
@@ -228,7 +228,7 @@ test("un estado viejo con snippets se sanea al cargar", () => {
 
 test("un estado viejo 0644 se endurece al cargar", () => {
   const root = project();
-  const file = path.join(root, ".opencode/loopbreaker-state.json");
+  const file = path.join(root, ".loopbreaker/loopbreaker-state.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ sessions: {} }));
   fs.chmodSync(file, 0o644);
@@ -241,8 +241,8 @@ test("no escribe a través de symlinks en .opencode", () => {
   const root = project();
   const target = path.join(root, "victim.txt");
   fs.writeFileSync(target, "original");
-  fs.mkdirSync(path.join(root, ".opencode"), { recursive: true });
-  fs.symlinkSync(target, path.join(root, ".opencode/loopbreaker-state.json"));
+  fs.mkdirSync(path.join(root, ".loopbreaker"), { recursive: true });
+  fs.symlinkSync(target, path.join(root, ".loopbreaker/loopbreaker-state.json"));
   const g = new Guard(root);
   g.before("symlink-session", "bash", { command: "echo hi" });
   assert.equal(fs.readFileSync(target, "utf8"), "original");
@@ -258,7 +258,7 @@ test("el log no persiste la salida citada por estancamiento", () => {
     g.after(S, "bash", a, out);
   }
   assert.match(g.before(S, "bash", { command: "rtk lint v4" })!, /misma salida/);
-  const file = path.join(root, ".opencode/loopbreaker.log.jsonl");
+  const file = path.join(root, ".loopbreaker/loopbreaker.log.jsonl");
   const log = fs.readFileSync(file, "utf8");
   assert.doesNotMatch(log, /SECRET_TOKEN/);
   assert.match(log, /«…»/);
@@ -297,7 +297,7 @@ test("scope: symlink que apunta fuera del alcance", () => {
 
 test("archivos del guardián están protegidos por defecto", () => {
   const g = new Guard(project());
-  for (const f of [".loopbreaker.json", ".engram/current_phase.lock", ".opencode/loopbreaker-state.json", ".engram/specs/phase-01.md"]) {
+  for (const f of [".loopbreaker.json", ".engram/current_phase.lock", ".loopbreaker/loopbreaker-state.json", ".engram/specs/phase-01.md"]) {
     assert.match(g.before(S, "write", { filePath: f })!, /protegido/, f);
   }
 });
@@ -404,7 +404,7 @@ test("modo warn: registra pero no bloquea", () => {
   const g = new Guard(root);
   const a = { command: "ls" };
   for (let i = 0; i < 5; i++) assert.equal(g.before(S, "bash", a), undefined);
-  assert.match(fs.readFileSync(path.join(root, ".opencode/loopbreaker.log.jsonl"), "utf8"), /"kind":"loop"/);
+  assert.match(fs.readFileSync(path.join(root, ".loopbreaker/loopbreaker.log.jsonl"), "utf8"), /"kind":"loop"/);
 });
 
 test("reset limpia el historial", () => {
@@ -594,11 +594,11 @@ test("ensureGitignore: crea, agrega y es idempotente", () => {
   const dir = project({ ".gitignore": "dist/\n" });
   assert.ok(ensureGitignore(dir).changed);
   assert.ok(!ensureGitignore(dir).changed);
-  assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), "dist/\n.opencode/\n");
+  assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), "dist/\n.loopbreaker/\n");
 
   const empty = project();
   assert.ok(ensureGitignore(empty).changed);
-  assert.equal(fs.readFileSync(path.join(empty, ".gitignore"), "utf8"), ".opencode/\n");
+  assert.equal(fs.readFileSync(path.join(empty, ".gitignore"), "utf8"), ".loopbreaker/\n");
 });
 
 test("wizard: normaliza números y globs, y arma la config", () => {
@@ -631,17 +631,17 @@ test("el plugin expone loopbreaker_status sin @opencode-ai/plugin", async () => 
 });
 
 // ---------- 0.3.1: fiabilidad del estado ----------
-const stateFile = (root: string) => path.join(root, ".opencode/loopbreaker-state.json");
+const stateFile = (root: string) => path.join(root, ".loopbreaker/loopbreaker-state.json");
 const logLines = (root: string) =>
-  fs.existsSync(path.join(root, ".opencode/loopbreaker.log.jsonl"))
-    ? fs.readFileSync(path.join(root, ".opencode/loopbreaker.log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+  fs.existsSync(path.join(root, ".loopbreaker/loopbreaker.log.jsonl"))
+    ? fs.readFileSync(path.join(root, ".loopbreaker/loopbreaker.log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
     : [];
 
 test("estado: la escritura es atómica (sin temporales ni JSON a medias) y 0600", () => {
   const root = project();
   const g = new Guard(root);
   for (let i = 0; i < 20; i++) g.before(S, "read", { filePath: `f${i}.ts` });
-  const files = fs.readdirSync(path.join(root, ".opencode"));
+  const files = fs.readdirSync(path.join(root, ".loopbreaker"));
   assert.ok(!files.some((f) => f.endsWith(".tmp")), `temporales sobrantes: ${files}`);
   assert.ok(JSON.parse(fs.readFileSync(stateFile(root), "utf8")).sessions[S]);
   if (process.platform !== "win32") assert.equal(fs.statSync(stateFile(root)).mode & 0o777, 0o600);
@@ -680,18 +680,18 @@ test("errores: si no se puede guardar, la sesión sigue, el fallo queda en statu
   assert.ok(errs.some((e) => e.where === "err.save"), "el fallo de guardado debe quedar en el log");
   assert.ok(errs.length <= 3, `no debe repetirse en cada llamada (hay ${errs.length})`);
   assert.equal(new Set(errs.map((e) => e.where)).size, errs.length, "una sola vez por tipo de fallo");
-  assert.ok(!fs.readdirSync(path.join(root, ".opencode")).some((f) => f.endsWith(".tmp")), "no deja temporales");
+  assert.ok(!fs.readdirSync(path.join(root, ".loopbreaker")).some((f) => f.endsWith(".tmp")), "no deja temporales");
 });
 
 test("errores: un estado corrupto se reporta, se empieza limpio y el log no copia su contenido", () => {
-  const root = project({ ".opencode/loopbreaker-state.json": '{ "sessions": TOKEN-SECRETO-123 roto' });
+  const root = project({ ".loopbreaker/loopbreaker-state.json": '{ "sessions": TOKEN-SECRETO-123 roto' });
   const g = new Guard(root);
   const a = { command: "ls" };
   g.before(S, "bash", a);
   g.before(S, "bash", a);
   assert.match(g.before(S, "bash", a)!, /BLOQUEADO/); // el guardián funciona
   assert.match(g.status(), /JSON inválido/);
-  const raw = fs.readFileSync(path.join(root, ".opencode/loopbreaker.log.jsonl"), "utf8");
+  const raw = fs.readFileSync(path.join(root, ".loopbreaker/loopbreaker.log.jsonl"), "utf8");
   assert.match(raw, /internal-error/);
   assert.doesNotMatch(raw, /TOKEN-SECRETO-123/);
 });

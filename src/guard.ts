@@ -155,6 +155,27 @@ export class Guard {
       return raw && typeof raw === "object" && raw.sessions && typeof raw.sessions === "object" ? raw : undefined;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.fail("err.read", e);
+      // Migración legacy: intenta leer el estado de ubicaciones anteriores.
+      const legacyPaths = [".opencode/loopbreaker-state.json", ".opencode/.aeg-state.json", ".aeg-state.json"];
+      for (const lp of legacyPaths) {
+        const lf = path.join(this.root, lp);
+        if (isSymlink(lf)) continue;
+        try {
+          const raw = JSON.parse(fs.readFileSync(lf, "utf8"));
+          if (raw && typeof raw === "object" && raw.sessions && typeof raw.sessions === "object") {
+            // Mover a la nueva ubicación.
+            try {
+              fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+              fs.writeFileSync(f, JSON.stringify(raw), { mode: 0o600, flag: "wx" });
+            } catch {
+              /* si no se puede migrar, se sigue usando el legacy en memoria */
+            }
+            return raw as StateFile;
+          }
+        } catch {
+          /* intentar siguiente */
+        }
+      }
       return undefined;
     }
   }
@@ -356,7 +377,7 @@ export class Guard {
         .split("\n")
         .filter(Boolean)
         .map((l) => l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, ""))
-        .filter((p) => !p.startsWith(".opencode/"));
+        .filter((p) => !p.startsWith(".loopbreaker/"));
       const bad = gitViolations(this.cfg, changed);
       if (bad.length) this.log({ event: "git-violation", files: bad });
       return bad;
