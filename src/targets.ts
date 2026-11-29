@@ -42,6 +42,24 @@ export function hookFile(target: HookTarget, scope: Scope, e: TargetEnv): string
   }
 }
 
+// ---------------------------------------------------------------- Pi homes
+
+/** Directorios de extensiones de Pi donde puede instalarse loopbreaker.
+ *  Cubre Pi estándar (~/.pi) y Gentle Shell (~/.gentle-shell/agent), que usa
+ *  su propio PI_CODING_AGENT_DIR y no lee ~/.pi/agent/extensions. */
+export function piExtensionDirs(e: TargetEnv, scope: Scope): string[] {
+  const dirs = new Set<string>();
+  if (scope === "project") {
+    dirs.add(path.join(e.cwd, ".pi", "extensions"));
+  } else {
+    dirs.add(path.join(e.home, ".pi", "agent", "extensions"));
+    const agentHome = e.env.GENTLE_PI_AGENT_HOME || e.env.PI_CODING_AGENT_DIR || path.join(e.home, ".gentle-shell", "agent");
+    if (agentHome) dirs.add(path.join(agentHome, "extensions"));
+    dirs.add(path.join(e.home, ".gentle-shell", "agent", "extensions"));
+  }
+  return [...dirs];
+}
+
 // ---------------------------------------------------------------- PATH
 
 /** ¿Está el ejecutable en el PATH? (los hooks llaman a `loopbreaker` en cada uso de herramienta). */
@@ -65,7 +83,7 @@ export function detectTargets(e: TargetEnv): Target[] {
     claude: path.join(e.home, ".claude"),
     codex: codexHome(e),
     grok: path.join(e.home, ".grok"),
-    pi: path.join(e.home, ".pi"),
+    pi: fs.existsSync(path.join(e.home, ".gentle-shell")) ? path.join(e.home, ".gentle-shell") : path.join(e.home, ".pi"),
   };
   return TARGETS.filter((tg) => fs.existsSync(dirs[tg]) || onPath(BINARY[tg], e.env));
 }
@@ -209,7 +227,6 @@ export function uninstallHooks(target: HookTarget, scope: Scope, e: TargetEnv): 
 
 export function installTarget(target: Target, scope: Scope, e: TargetEnv, opts: { pin?: boolean; force?: boolean } = {}): InstallResult {
   if (target === "pi") {
-    const file = hookFile("pi" as HookTarget, scope, e);
     const ext = `import { execFileSync } from "node:child_process";
 
 export default function (pi: any) {
@@ -236,9 +253,28 @@ export default function (pi: any) {
   });
 }
 `;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, ext);
-    return { ok: true, changed: true, file, message: `Pi: extension written to ${file}. Restart Pi to load it. loopbreaker must be on PATH.` };
+    const candidateDirs = piExtensionDirs(e, scope).filter((d) => {
+      if (d === path.join(e.home, ".pi", "agent", "extensions")) return true;
+      const parent = path.dirname(d);
+      if (fs.existsSync(parent)) return true;
+      if (e.env.PI_CODING_AGENT_DIR || e.env.GENTLE_PI_AGENT_HOME) return true;
+      return fs.existsSync(path.join(e.home, ".gentle-shell"));
+    });
+    const files: string[] = [];
+    for (const dir of candidateDirs) {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, "loopbreaker.ts");
+      fs.writeFileSync(file, ext);
+      files.push(file);
+    }
+    if (files.length === 0) {
+      const dir = path.join(e.home, ".pi", "agent", "extensions");
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, "loopbreaker.ts");
+      fs.writeFileSync(file, ext);
+      files.push(file);
+    }
+    return { ok: true, changed: true, file: files[0] ?? "", message: `Pi: extension written to ${files.join(", ")}. Restart Pi to load it. loopbreaker must be on PATH.` };
   }
   if (target === "opencode") {
     const r = install(scope === "project" ? e.cwd : globalConfigDir(e.env), opts.pin !== false);
@@ -249,9 +285,12 @@ export default function (pi: any) {
 
 export function uninstallTarget(target: Target, scope: Scope, e: TargetEnv): InstallResult {
   if (target === "pi") {
-    const file = hookFile("pi" as HookTarget, scope, e);
-    try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
-    return { ok: true, changed: true, file, message: `Pi: extension removed (${file})` };
+    const files: string[] = [];
+    for (const dir of piExtensionDirs(e, scope)) {
+      const file = path.join(dir, "loopbreaker.ts");
+      try { fs.rmSync(file, { force: true }); files.push(file); } catch { /* ignore */ }
+    }
+    return { ok: true, changed: true, file: files[0] ?? "", message: `Pi: extension removed (${files.join(", ")})` };
   }
   if (target === "opencode") return uninstall(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return uninstallHooks(target, scope, e);
@@ -259,7 +298,7 @@ export function uninstallTarget(target: Target, scope: Scope, e: TargetEnv): Ins
 
 /** ¿El destino sigue instalado en este scope? Sirve para avisar cuando queda activo en el otro. */
 export function isTargetInstalled(target: Target, scope: Scope, e: TargetEnv): boolean {
-  if (target === "pi") return fs.existsSync(hookFile("pi" as HookTarget, scope, e));
+  if (target === "pi") return piExtensionDirs(e, scope).some((d) => fs.existsSync(path.join(d, "loopbreaker.ts")));
   if (target === "opencode") return isInstalled(scope === "project" ? e.cwd : globalConfigDir(e.env));
   return hasHooks(hookFile(target, scope, e));
 }
