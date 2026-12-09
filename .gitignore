@@ -8,3 +8,7 @@ dist/
 
 # Notas internas de trabajo (no forman parte del paquete)
 odd/tasks/
+
+# Agensi bundle artifacts (the shipped loopbreaker.js bundle is committed;
+# there is no build script for it yet)
+*.zip
