@@ -91,7 +91,7 @@ export function loadConfig(root: string): ResolvedConfig {
   const phase = specFile ? readSpec(root, specFile, warnings, locale) : undefined;
 
   // Prioridad del alcance: frontmatter de la fase > .loopbreaker.json
-  const pick = (k: keyof ScopeRules): string[] => {
+  const pick = (k: "denyGlobs" | "allowOnlyGlobs"): string[] => {
     const fromPhase = phase?.scope?.[k] ?? [];
     return fromPhase.length ? fromPhase : strList(cfg.scope?.[k]);
   };
@@ -119,7 +119,7 @@ export function loadConfig(root: string): ResolvedConfig {
     stagnationRepeats: Math.max(2, posInt(cfg.stagnationRepeats) ?? 3),
     window: Math.max(maxRepeats * 6, posInt(cfg.window) ?? 40),
     hardStopAfter: posInt(cfg.hardStopAfter) ?? 3,
-    scope: { denyGlobs: pick("denyGlobs"), allowOnlyGlobs: pick("allowOnlyGlobs") },
+    scope: { denyGlobs: pick("denyGlobs"), allowOnlyGlobs: pick("allowOnlyGlobs"), blockOutside: cfg.scope?.blockOutside === true },
     protectedGlobs: [...DEFAULT_PROTECTED, ...strList(cfg.protectedGlobs), ...(specFile ? [specFile] : [])],
     specFile,
     phase,

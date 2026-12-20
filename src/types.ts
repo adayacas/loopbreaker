@@ -5,6 +5,8 @@ export type Mode = "block" | "warn";
 export interface ScopeRules {
   denyGlobs: string[];
   allowOnlyGlobs: string[];
+  /** Bloquea escrituras fuera de la raíz del proyecto. Por defecto false (libre entre carpetas). */
+  blockOutside: boolean;
 }
 
 /** Contenido de .loopbreaker.json (todo opcional: sin archivo, solo corre el anti-bucles). */

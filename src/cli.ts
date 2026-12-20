@@ -9,12 +9,12 @@ import { PHASE_LOCK } from "./config-loader.js";
 import { doctor, formatCheck } from "./doctor.js";
 import { Guard } from "./guard.js";
 import { readStdin, runHook } from "./hook.js";
-import { ensureGitignore, init } from "./installer.js";
+import { DEFAULT_INIT, enableBlockOutside, ensureGitignore, init } from "./installer.js";
 import { asLocale, setLocale, t } from "./messages.js";
 import { defaultEnv, detectTargets, installTarget, isTargetInstalled, LABEL, parseTargets, uninstallTarget } from "./targets.js";
 import type { Scope, Target } from "./targets.js";
 import { parseArgs } from "./args.js";
-import { runWizard } from "./wizard.js";
+import { buildConfig, runWizard } from "./wizard.js";
 import type { InstallChoices } from "./wizard.js";
 
 function fail(msg: string, code = 1): never {
@@ -86,6 +86,20 @@ async function main(): Promise<void> {
         if (flags.has("--no-gitignore")) choices.gitignore = false;
       }
 
+      // --block-outside activa el bloqueo de escrituras fuera de la carpeta (no interactivo incluido).
+      if (flags.has("--block-outside")) {
+        const c = choices.config;
+        choices.config = buildConfig({
+          mode: c?.mode === "warn" ? "warn" : "block",
+          maxConsecutiveRepeats: c?.maxConsecutiveRepeats ?? DEFAULT_INIT.maxConsecutiveRepeats ?? 3,
+          stagnationRepeats: c?.stagnationRepeats ?? DEFAULT_INIT.stagnationRepeats ?? 3,
+          hardStopAfter: c?.hardStopAfter ?? 3,
+          allowOnlyGlobs: c?.scope?.allowOnlyGlobs ?? [],
+          denyGlobs: c?.scope?.denyGlobs ?? [],
+          blockOutside: true,
+        });
+      }
+
       const sc: Scope = choices.target === "project" ? "project" : "user";
       let anyFail = false;
       for (const tg of choices.tools ?? tools) {
@@ -93,7 +107,14 @@ async function main(): Promise<void> {
         (r.ok ? console.log : console.error)(r.message);
         if (!r.ok) anyFail = true;
       }
-      if (choices.config) console.log(init(root, choices.config).message);
+      if (choices.config) {
+        const cfgRes =
+          flags.has("--block-outside") || choices.config.scope?.blockOutside === true
+            ? enableBlockOutside(root, choices.config)
+            : init(root, choices.config);
+        (cfgRes.ok ? console.log : console.error)(cfgRes.message);
+        if (!cfgRes.ok) anyFail = true;
+      }
       if (choices.gitignore) console.log(ensureGitignore(root).message);
       if (anyFail) process.exit(1);
       break;

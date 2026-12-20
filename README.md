@@ -26,7 +26,7 @@ Notes:
 - Hooks **fail open**: any internal error lets the call through. A guard that breaks the agent is worse than none.
 - Each hook call is a new process. State lives on disk (`.opencode/loopbreaker-state.json`), guarded by a lock file and de-duplicated by tool-call id.
 - Existing config files are backed up (`*.loopbreaker.bak`). If a file has comments or cannot be parsed, the installer prints the snippet to add manually instead of touching it.
-- Options: `--project` (this project only), `--yes` (no wizard), `--no-pin`, `--no-gitignore`, `--force`, `--lang es`. Uninstall: `loopbreaker uninstall --target <...>`; removing one scope warns if the same tool is still installed in the other.
+- Options: `--project` (this project only), `--yes` (no wizard), `--no-pin`, `--no-gitignore`, `--force`, `--block-outside` (block writes outside the project folder; off by default), `--lang es`. Uninstall: `loopbreaker uninstall --target <...>`; removing one scope warns if the same tool is still installed in the other.
 - Messages are English by default; set `"locale": "es"` in `.loopbreaker.json` or `LOOPBREAKER_LOCALE=es` for Spanish.
 
 Commands: `install`, `uninstall`, `doctor`, `init`, `status`, `set-phase <id|path>`, `reset [sessionID]`. The agent only gets the read-only `loopbreaker_status` tool (OpenCode).
@@ -34,7 +34,7 @@ Commands: `install`, `uninstall`, `doctor`, `init`, `status`, `set-phase <id|pat
 ## What it does
 - **Loops**: blocks N identical calls and A-B-A-B cycles; after `hardStopAfter` loop blocks it escalates to a hard stop.
 - **Stagnation**: the same command family returning identical output (≥ 40 chars) `stagnationRepeats` times in a row is blocked even if arguments change. A successful write resets it.
-- **Scope**: validates `edit`/`write`/`patch` (exact, symlink-aware) and `bash` (best effort) against `allowOnlyGlobs`/`denyGlobs`. **A deterrent, not a sandbox.**
+- **Scope**: validates `edit`/`write`/`patch` (exact, symlink-aware) and `bash` (best effort) against `allowOnlyGlobs`/`denyGlobs`. Writes outside the project root are allowed by default; enable `scope.blockOutside: true` (or answer yes in the install wizard / pass `--block-outside`) to block them. **A deterrent, not a sandbox.**
 - **Git safety net** (OpenCode): on `session.idle` it compares `git status` with the scope and only logs.
 - **Privacy**: state and log store hashes, lengths and metadata, never tool output. Files are `0600`.
 
@@ -55,7 +55,7 @@ npx @adayacas/loopbreaker install    # wizard: global o proyecto, versión y aju
 ```
 Reinicia OpenCode: descarga el paquete de npm por sí mismo al arrancar. No hay build ni copia de archivos.
 El instalador fija la versión exacta (`@adayacas/loopbreaker@0.4.0`) por defecto. Usa `--no-pin` para dejar `latest`; para actualizar, vuelve a ejecutar `install`.
-Para CI o instalación no interactiva: `install --yes` usa los defaults sin preguntar.
+Para CI o instalación no interactiva: `install --yes` usa los defaults sin preguntar (sin bloqueo fuera de la carpeta; agregá `--block-outside` para activarlo).
 Para un solo proyecto: `npx @adayacas/loopbreaker install --project`. Para quitarlo: `npx @adayacas/loopbreaker uninstall [--project]` — sin `--project` quita la instalación global y te avisa si este proyecto también la tiene.
 
 El wizard puede crear `.loopbreaker.json` con los ajustes del anti-bucles y añadir `.opencode/` al `.gitignore` del proyecto.
@@ -77,11 +77,13 @@ npm publish    # prepublishOnly: limpia, compila, corre los tests y compila solo
   "cycleMaxPeriod": 3,
   "stagnationRepeats": 3,
   "hardStopAfter": 3,
-  "scope": { "denyGlobs": ["infra/**"], "allowOnlyGlobs": ["src/db/**"] },
+  "scope": { "denyGlobs": ["infra/**"], "allowOnlyGlobs": ["src/db/**"], "blockOutside": false },
   "protectedGlobs": []
 }
 ```
 `mode: "warn"` solo registra en `.opencode/loopbreaker.log.jsonl` (útil para calibrar umbrales).
+
+`scope.blockOutside` (por defecto `false`): con `false` el agente puede escribir fuera de la carpeta del proyecto y los globs solo rigen las rutas internas; con `true` toda escritura fuera de la raíz se bloquea, además de `allowOnlyGlobs`/`denyGlobs`. El wizard pregunta si activarlo al crear la configuración, y en instalaciones no interactivas se activa con `install --block-outside`.
 
 ### Fases
 `.engram/current_phase.lock` contiene un id (`2`, `phase-02`) o una ruta **dentro del proyecto**. Si la ruta apunta afuera (o pasa por un symlink que sale), se ignora con un aviso. El frontmatter de la spec manda sobre `.loopbreaker.json`:
@@ -102,7 +104,7 @@ La spec es contenido del repositorio, no una fuente de instrucciones confiable. 
 ### Qué hace
 - **Bucles**: vigila todas las herramientas. Bloquea repeticiones idénticas (N veces) y ciclos A-B-A-B.
 - **Estancamiento**: si la misma familia de comando (herramienta, y en bash el programa: `rtk`, `npx`, `psql`...) devuelve EXACTAMENTE la misma salida `stagnationRepeats` veces seguidas, bloquea aunque los argumentos cambien. Ignora salidas cortas (< 40 caracteres) y se reinicia con una escritura exitosa. Cubre el caso en que una herramienta se queda pegada y el agente prueba variantes. Una escritura exitosa o una salida distinta cuentan como progreso. Tras `hardStopAfter` bloqueos escala a "parada dura".
-- **Alcance**: valida `edit`/`write`/`patch` (exacto, con `realpath`) y `bash` (mejor esfuerzo). `deny` gana a `allowOnly`. Los archivos del guardián están protegidos. **Es un recordatorio disuasorio, no un sandbox.**
+- **Alcance**: valida `edit`/`write`/`patch` (exacto, con `realpath`) y `bash` (mejor esfuerzo). `deny` gana a `allowOnly`. Escribir fuera de la raíz del proyecto está permitido por defecto; activá `scope.blockOutside: true` para bloquearlo. Los archivos del guardián están protegidos. **Es un recordatorio disuasorio, no un sandbox.**
 - **Red de seguridad**: en `session.idle` compara `git status` con el alcance y **solo registra** las violaciones; no bloquea.
 - **Contexto**: inyecta una tarjeta de fase en el prompt y en la compactación.
 - **Privacidad**: el estado y el log no guardan la salida de las herramientas; solo hashes, longitudes y metadatos. Se crean con permisos de dueño (`0600`).
