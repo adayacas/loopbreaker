@@ -268,8 +268,36 @@ test("el log no persiste la salida citada por estancamiento", () => {
 // ---------- alcance ----------
 const scoped = () =>
   project({
+    ".loopbreaker.json": JSON.stringify({ scope: { allowOnlyGlobs: ["src/db/**"], denyGlobs: ["src/db/secret/**"], blockOutside: true } }),
+  });
+
+test("scope: por defecto permite escribir fuera de la raíz del proyecto", () => {
+  const root = project();
+  const g = new Guard(root);
+  const outside = path.join(path.dirname(root), "lb-fuera.ts");
+  assert.equal(g.before(S, "write", { filePath: outside }), undefined);
+  assert.equal(g.before(S, "edit", { filePath: "../fuera.ts" }), undefined);
+  assert.equal(g.before(S, "bash", { command: `echo hi > ${outside}` }), undefined);
+  assert.equal(g.before(S, "write", { filePath: "/etc/passwd" }), undefined);
+});
+
+test("scope: globs sin blockOutside no restringen rutas fuera del proyecto", () => {
+  const root = project({
     ".loopbreaker.json": JSON.stringify({ scope: { allowOnlyGlobs: ["src/db/**"], denyGlobs: ["src/db/secret/**"] } }),
   });
+  const g = new Guard(root);
+  assert.match(g.before(S, "write", { filePath: "src/frontend/a.ts" })!, /alcance/);
+  assert.equal(g.before(S, "write", { filePath: "../fuera.ts" }), undefined);
+  assert.equal(g.before(S, "write", { filePath: "/tmp/fuera.ts" }), undefined);
+});
+
+test("scope: blockOutside activado bloquea ../ y rutas absolutas externas", () => {
+  const root = project({ ".loopbreaker.json": JSON.stringify({ scope: { blockOutside: true } }) });
+  const g = new Guard(root);
+  assert.equal(g.before(S, "edit", { filePath: "src/a.ts" }), undefined);
+  assert.match(g.before(S, "write", { filePath: "../fuera.ts" })!, /fuera del proyecto/);
+  assert.match(g.before(S, "write", { filePath: "/etc/passwd" })!, /fuera del proyecto/);
+});
 
 test("scope: dentro permite; fuera y deny bloquean (deny gana a allow)", () => {
   const g = new Guard(scoped());
@@ -616,6 +644,24 @@ test("wizard: normaliza números y globs, y arma la config", () => {
     allowOnlyGlobs: ["src/**"],
     denyGlobs: [],
   });
+  assert.deepEqual(buildConfig({ mode: "block", maxConsecutiveRepeats: 3, stagnationRepeats: 3, hardStopAfter: 3, blockOutside: true }).scope, {
+    allowOnlyGlobs: [],
+    denyGlobs: [],
+    blockOutside: true,
+  });
+});
+
+test("wizard: blockOutside por defecto no se escribe; responder sí crea config con bloqueo externo", async () => {
+  const no = await runWizard(project(), { question: async () => "" }, "global");
+  assert.equal(no?.config, undefined);
+
+  const choices = await runWizard(
+    project(),
+    { question: async (q) => (/outside|fuera/i.test(q) ? "y" : "") },
+    "global",
+  );
+  assert.equal(choices?.config?.scope?.blockOutside, true);
+  assert.equal(choices?.config?.mode, "block");
 });
 
 test("wizard: con defaults devuelve una instalación pineada", async () => {

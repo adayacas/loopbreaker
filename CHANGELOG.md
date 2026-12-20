@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico (en 0.x, un cambio incompatible sube la versión menor).
 
+## [Unreleased]
+
+### Cambiado (comportamiento por defecto)
+- **Escrituras fuera de la carpeta del proyecto:** ya no se bloquean por defecto. El bloqueo ahora es opt-in con `scope.blockOutside: true` en `.loopbreaker.json`.
+- El wizard de instalación pregunta "¿Bloquear escrituras fuera de la carpeta del proyecto?" (por defecto No) al crear la configuración; responder sí crea `.loopbreaker.json` con `scope.blockOutside: true`.
+- Instalación no interactiva: `loopbreaker install --block-outside` (junto con `--yes` o solo) crea o ajusta `.loopbreaker.json` con `scope.blockOutside: true`; `install --yes` solo no crea configuración.
+- Los globs `allowOnlyGlobs`/`denyGlobs` sin `blockOutside` siguen rigiendo las rutas dentro del proyecto; fuera de la raíz solo aplican cuando `blockOutside` está activo.
+
 ## [0.4.0] - 2026-11-25
 
 ### Añadido

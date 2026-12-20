@@ -234,6 +234,59 @@ function runCli(args: string[], cwd: string, home: string): Promise<{ code: numb
   });
 }
 
+test("cli install: --block-outside crea config con bloqueo externo; --yes solo no crea config", async () => {
+  const home = tmp();
+  const proj = tmp();
+  const r = await runCli(["install", "--yes", "--target", "opencode"], proj, home);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!fs.existsSync(path.join(proj, ".loopbreaker.json")));
+
+  const proj2 = tmp();
+  const r2 = await runCli(["install", "--yes", "--block-outside", "--target", "opencode"], proj2, home);
+  assert.equal(r2.code, 0, r2.out);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(proj2, ".loopbreaker.json"), "utf8")).scope?.blockOutside, true);
+});
+
+test("cli install: --block-outside actualiza config existente conservando ajustes", async () => {
+  const home = tmp();
+  const proj = tmp();
+  const file = path.join(proj, ".loopbreaker.json");
+  const original = {
+    mode: "warn",
+    maxConsecutiveRepeats: 7,
+    scope: { denyGlobs: ["infra/**"] },
+    protectedGlobs: ["keep.txt"],
+  };
+  fs.writeFileSync(file, JSON.stringify(original, null, 2) + "\n");
+  const r = await runCli(["install", "--yes", "--block-outside", "--target", "opencode"], proj, home);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
+    ...original,
+    scope: { ...original.scope, blockOutside: true },
+  });
+  const once = fs.readFileSync(file, "utf8");
+  const again = await runCli(["install", "--yes", "--block-outside", "--target", "opencode"], proj, home);
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /blockOutside was already enabled/);
+  assert.equal(fs.readFileSync(file, "utf8"), once);
+});
+
+test("cli install: --block-outside rechaza JSONC o JSON inválido sin reescribir", async () => {
+  const home = tmp();
+  for (const [text, message] of [
+    ['{\n // keep\n "mode": "warn",\n}\n', /has comments/],
+    ['{ broken\n', /I cannot edit/],
+  ] as const) {
+    const proj = tmp();
+    const file = path.join(proj, ".loopbreaker.json");
+    fs.writeFileSync(file, text);
+    const r = await runCli(["install", "--yes", "--block-outside", "--target", "opencode"], proj, home);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, message);
+    assert.equal(fs.readFileSync(file, "utf8"), text);
+  }
+});
+
 test("cli uninstall: avisa si el mismo target sigue instalado en el proyecto", async () => {
   const home = tmp();
   const proj = tmp();

@@ -158,6 +158,27 @@ export function init(projectDir: string, config: LoopbreakerConfig = DEFAULT_INI
   return { ok: true, changed: true, file, message: t("inst.created", { file }) };
 }
 
+/**
+ * Activa scope.blockOutside en .loopbreaker.json. Si ya existe, preserva el resto de los ajustes
+ * (incluidos los globs y otras claves de scope) en lugar de ignorar el pedido como hace init().
+ */
+export function enableBlockOutside(projectDir: string, fallback: LoopbreakerConfig = DEFAULT_INIT): InstallResult {
+  const file = path.join(projectDir, ".loopbreaker.json");
+  if (!fs.existsSync(file)) return init(projectDir, fallback);
+  const current = readJsonFile(file);
+  if ("error" in current || typeof current.data !== "object" || current.data === null || Array.isArray(current.data)) {
+    return { ok: false, changed: false, file, message: t("inst.cantEdit", { file }) };
+  }
+  if (current.hadComments) {
+    return { ok: false, changed: false, file, message: t("inst.hasComments", { name: path.basename(file) }) };
+  }
+  const rawScope = current.data.scope;
+  const scope = typeof rawScope === "object" && rawScope !== null && !Array.isArray(rawScope) ? (rawScope as Record<string, unknown>) : {};
+  if (scope.blockOutside === true) return { ok: true, changed: false, file, message: t("inst.outsideAlready", { file }) };
+  fs.writeFileSync(file, JSON.stringify({ ...current.data, scope: { ...scope, blockOutside: true } }, null, 2) + "\n");
+  return { ok: true, changed: true, file, message: t("inst.outsideOn", { file }) };
+}
+
 /** Añade `.opencode/` al .gitignore del proyecto de forma idempotente. */
 export function ensureGitignore(projectDir: string): InstallResult {
   const file = path.join(projectDir, ".gitignore");

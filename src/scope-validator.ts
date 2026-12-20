@@ -33,7 +33,8 @@ export function toRel(root: string, p: string): string | null {
 export function checkPath(cfg: ResolvedConfig, p: string): Verdict {
   const rel = toRel(cfg.root, p);
   const L = cfg.locale;
-  if (rel === null) return { blocked: true, reason: t("scope.outside", { path: p }, L) };
+  // Por defecto el agente puede escribir fuera de la raíz; blockOutside lo restringe (opt-in).
+  if (rel === null) return cfg.scope.blockOutside ? { blocked: true, reason: t("scope.outside", { path: p }, L) } : { blocked: false };
   if (matchAny(rel, cfg.protectedGlobs)) return { blocked: true, reason: t("scope.protected", { path: rel }, L) };
   if (matchAny(rel, cfg.scope.denyGlobs)) return { blocked: true, reason: t("scope.denied", { path: rel }, L) };
   const allow = cfg.scope.allowOnlyGlobs;
@@ -93,7 +94,7 @@ export function bashWrites(command: string): string[] {
 export function gitViolations(cfg: ResolvedConfig, changed: string[]): string[] {
   return changed.filter((p) => {
     const rel = toRel(cfg.root, p);
-    if (rel === null) return true;
+    if (rel === null) return cfg.scope.blockOutside;
     if (matchAny(rel, cfg.protectedGlobs)) return false; // archivos del guardián: los edita el humano
     if (matchAny(rel, cfg.scope.denyGlobs)) return true;
     const allow = cfg.scope.allowOnlyGlobs;

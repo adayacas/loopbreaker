@@ -113,6 +113,8 @@ const C = {
   "inst.notRegistered": { en: "The plugin was not registered.", es: "El plugin no estaba registrado." },
   "inst.removed": { en: "Plugin removed from {file}.", es: "Plugin quitado de {file}." },
   "inst.exists": { en: "{file} already exists.", es: "{file} ya existe." },
+  "inst.outsideOn": { en: "Enabled blockOutside in {file}.", es: "Activado blockOutside en {file}." },
+  "inst.outsideAlready": { en: "blockOutside was already enabled in {file}.", es: "blockOutside ya estaba activado en {file}." },
   "inst.created": { en: "Created {file}.", es: "Creado {file}." },
   "inst.giHas": { en: "{entry} was already in {file}.", es: "Ya estaba {entry} en {file}." },
   "inst.giAdded": { en: "Added {entry} to {file}.", es: "Añadido {entry} a {file}." },
@@ -188,8 +190,8 @@ const C = {
   // ---- CLI ----
   "cli.usage": {
     en: `usage: loopbreaker <command>
-  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
-                          set up loopbreaker (interactive wizard; --yes = defaults)
+  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force] [--block-outside]
+                          set up loopbreaker (interactive wizard; --yes = defaults; --block-outside keeps writes off-limits outside the project folder)
   uninstall [--target ...] [--project]
                           remove it
   doctor                  check the installation and the configuration
@@ -202,8 +204,8 @@ const C = {
 
   Language: LOOPBREAKER_LOCALE=es or --lang es (default: en)`,
     es: `uso: loopbreaker <comando>
-  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force]
-                          instala loopbreaker (wizard interactivo; --yes = valores por defecto)
+  install [--target opencode|claude|codex|grok|pi|auto|all] [--project] [--yes] [--no-pin] [--no-gitignore] [--force] [--block-outside]
+                          instala loopbreaker (wizard interactivo; --yes = valores por defecto; --block-outside bloquea escribir fuera de la carpeta del proyecto)
   uninstall [--target ...] [--project]
                           lo quita
   doctor                  revisa la instalación y la configuración
@@ -238,6 +240,10 @@ const C = {
   "wiz.scope": { en: "Install globally or only in this project? (global/project)", es: "¿Instalar global o solo en este proyecto? (global/proyecto)" },
   "wiz.pin": { en: "Pin the exact plugin version?", es: "¿Fijar la versión exacta del plugin?" },
   "wiz.createCfg": { en: "Create .loopbreaker.json with anti-loop settings?", es: "¿Crear .loopbreaker.json con ajustes del anti-bucles?" },
+  "wiz.blockOutside": {
+    en: "Block writes outside the project folder? (a reminder, not a sandbox)",
+    es: "¿Bloquear escrituras fuera de la carpeta del proyecto? (disuasorio, no sandbox)",
+  },
   "wiz.mode": { en: "Mode (block/warn)", es: "Modo (block/warn)" },
   "wiz.repeats": { en: "Identical repeats before blocking", es: "Repeticiones idénticas antes de bloquear" },
   "wiz.stagnation": { en: "Identical outputs to count as stagnation", es: "Salidas idénticas para estancamiento" },

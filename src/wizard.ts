@@ -52,6 +52,7 @@ export function buildConfig(a: {
   hardStopAfter: number;
   allowOnlyGlobs?: string[];
   denyGlobs?: string[];
+  blockOutside?: boolean;
 }): LoopbreakerConfig {
   const cfg: LoopbreakerConfig = {
     mode: a.mode,
@@ -61,7 +62,9 @@ export function buildConfig(a: {
   };
   const allowOnlyGlobs = a.allowOnlyGlobs ?? [];
   const denyGlobs = a.denyGlobs ?? [];
-  if (allowOnlyGlobs.length || denyGlobs.length) cfg.scope = { allowOnlyGlobs, denyGlobs };
+  if (allowOnlyGlobs.length || denyGlobs.length || a.blockOutside) {
+    cfg.scope = { allowOnlyGlobs, denyGlobs, ...(a.blockOutside ? { blockOutside: true } : {}) };
+  }
   return cfg;
 }
 
@@ -91,8 +94,9 @@ export async function runWizard(
     fixedTarget ?? ((await ask(t("wiz.scope"), "global")).toLowerCase().startsWith("p") ? "project" : "global");
   const pin = await yes(t("wiz.pin"), true);
 
+  const blockOutside = await yes(t("wiz.blockOutside"), false);
   let config: LoopbreakerConfig | undefined;
-  if (await yes(t("wiz.createCfg"), false)) {
+  if (blockOutside || (await yes(t("wiz.createCfg"), false))) {
     const mode: Mode = (await ask(t("wiz.mode"), "block")).toLowerCase() === "warn" ? "warn" : "block";
     const maxConsecutiveRepeats = await num(t("wiz.repeats"), DEFAULT_INIT.maxConsecutiveRepeats ?? 3, 2);
     const stagnationRepeats = await num(t("wiz.stagnation"), DEFAULT_INIT.stagnationRepeats ?? 3, 2);
@@ -103,7 +107,7 @@ export async function runWizard(
       allowOnlyGlobs = parseGlobs(await text(t("wiz.allow")));
       denyGlobs = parseGlobs(await text(t("wiz.deny")));
     }
-    config = buildConfig({ mode, maxConsecutiveRepeats, stagnationRepeats, hardStopAfter, allowOnlyGlobs, denyGlobs });
+    config = buildConfig({ mode, maxConsecutiveRepeats, stagnationRepeats, hardStopAfter, allowOnlyGlobs, denyGlobs, blockOutside });
   }
 
   const gitignore = await yes(t("wiz.gitignore"), true);
