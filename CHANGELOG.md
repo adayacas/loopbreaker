@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico (en 0.x, un cambio incompatible sube la versión menor).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-20
 
 ### Cambiado (comportamiento por defecto)
 - **Escrituras fuera de la carpeta del proyecto:** ya no se bloquean por defecto. El bloqueo ahora es opt-in con `scope.blockOutside: true` en `.loopbreaker.json`.
